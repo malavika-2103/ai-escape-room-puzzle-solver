@@ -1,0 +1,4 @@
+{
+  "_comment": "Optional room configuration data (object names, clue text, etc.) as described in PRD Section 29. Left empty for now - core transition logic will stay explicit in Python, not moved here.",
+  "objects": []
+}

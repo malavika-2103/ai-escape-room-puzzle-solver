@@ -3,10 +3,10 @@ main.py
 
 Entry point for the AI Escape Room Puzzle Solver.
 
-Step 18: adds the Analysis screen. Press A at any time to see how the
-current playthrough compares to the AI's optimal solution from the
-SAME starting state (PRD Sections 20-21), using the already-tested
-compare_player_to_ai function from Step 11.
+Step B: room is now the actual pixel-art background image, with
+invisible interactive hotspots (toggle outlines with H for
+calibration). AI Solver Mode (S), Debug/Professor Mode (D), and
+Analysis screen (A) all continue to work exactly as before.
 """
 
 import sys
@@ -18,15 +18,22 @@ import pygame
 
 from game.puzzles import build_registry, is_goal
 from game.engine import GameEngine
-from ui.room_view import draw_room, get_object_at_position, get_next_action_id_for_object
+from ui.room_view import (
+    get_object_at_position,
+    get_next_action_id_for_object,
+    get_object_status,
+    draw_hotspot_debug_outlines,
+)
 from ui.debug_view import draw_debug_panel
 from ui.analysis_view import draw_analysis_panel
 from ai.solver import get_solver_path, run_search_and_report
 from analysis.comparison import compare_player_to_ai
 
-WINDOW_WIDTH = 960
+WINDOW_WIDTH = 1024
 WINDOW_HEIGHT = 640
-BACKGROUND_COLOR = (25, 20, 30)
+BACKGROUND_IMAGE_PATH = os.path.join(
+    os.path.dirname(__file__), "..", "assets", "backgrounds", "study_room.png"
+)
 FRAMES_PER_SECOND = 60
 MESSAGE_COLOR = (255, 220, 150)
 SOLVER_MESSAGE_COLOR = (150, 220, 255)
@@ -40,6 +47,10 @@ def main() -> None:
 
     screen = pygame.display.set_mode((WINDOW_WIDTH, WINDOW_HEIGHT))
     pygame.display.set_caption("AI Escape Room Puzzle Solver")
+
+    background_image = pygame.image.load(BACKGROUND_IMAGE_PATH).convert()
+    background_image = pygame.transform.scale(background_image, (WINDOW_WIDTH, WINDOW_HEIGHT))
+
     font = pygame.font.SysFont(None, 22)
     message_font = pygame.font.SysFont(None, 28)
     hint_font = pygame.font.SysFont(None, 20)
@@ -53,7 +64,7 @@ def main() -> None:
 
     clock = pygame.time.Clock()
     running = True
-    message = "Click an object. S=Solver, D=Debug, A=Analysis."
+    message = "Click an object. S=Solver, D=Debug, A=Analysis, H=Hotspots."
 
     solver_active = False
     solver_path = []
@@ -65,6 +76,8 @@ def main() -> None:
 
     analysis_active = False
     last_comparison_report = None
+
+    show_hotspots = False
 
     def refresh_debug_report():
         nonlocal last_search_report
@@ -113,6 +126,9 @@ def main() -> None:
                     if analysis_active:
                         refresh_analysis_report()
 
+                elif event.key == pygame.K_h:
+                    show_hotspots = not show_hotspots
+
             elif event.type == pygame.MOUSEBUTTONDOWN and not solver_active:
                 object_name = get_object_at_position(event.pos)
                 if object_name is not None:
@@ -156,13 +172,18 @@ def main() -> None:
             solver_active = False
             message = f"You escaped! Total cost: {engine.session.total_cost()}"
 
-        screen.fill(BACKGROUND_COLOR)
-        draw_room(screen, font, engine.current_state, registry)
+        screen.blit(background_image, (0, 0))
+        if show_hotspots:
+            draw_hotspot_debug_outlines(screen)
+            mouse_x, mouse_y = pygame.mouse.get_pos()
+            coord_text = f"mouse: ({mouse_x}, {mouse_y})"
+            coord_surface = hint_font.render(coord_text, True, (255, 255, 0))
+            screen.blit(coord_surface, (mouse_x + 12, mouse_y + 12))
 
         color = SOLVER_MESSAGE_COLOR if solver_active else MESSAGE_COLOR
         screen.blit(message_font.render(message, True, color), (20, WINDOW_HEIGHT - 60))
         screen.blit(
-            hint_font.render("S=Solver  D=Debug  A=Analysis", True, (140, 130, 120)),
+            hint_font.render("S=Solver  D=Debug  A=Analysis  H=Hotspots", True, (140, 130, 120)),
             (20, WINDOW_HEIGHT - 30),
         )
 

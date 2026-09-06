@@ -1,14 +1,13 @@
 """
 ui/room_view.py
 
-Draws the study room: six interactive objects (clock, painting,
-bookshelf, safe, cabinet, exit door) as labeled, color-coded
-rectangles, and maps mouse clicks on them to the relevant next action
-for that object, based on the CURRENT GameState.
+Defines invisible interactive hotspots over the pixel-art study room
+background (drawn separately in main.py) and maps mouse clicks to the
+relevant next action for that object, based on the CURRENT GameState.
 
-This module only draws and detects clicks - it never decides game
-logic itself. All actual state changes still go through GameEngine,
-exactly as they do for AI Solver Mode (PRD Section 16).
+This module never decides game logic itself - it only detects clicks
+and reports "next action" info. All actual state changes still go
+through GameEngine (PRD Section 16).
 """
 
 from typing import Dict, List, Optional, Tuple
@@ -31,26 +30,22 @@ OBJECT_LABELS: Dict[str, str] = {
     "painting": "Painting",
     "bookshelf": "Bookshelf",
     "safe": "Safe",
-    "cabinet": "Cabinet",
+    "cabinet": "Cabinet (padlocked stand)",
     "exit_door": "Exit Door",
 }
 
+# Hotspot rectangles, calibrated to the 1024x640 scaled background image
+# (read directly off the original 1586x992 artwork's coordinates).
 OBJECT_RECTS: Dict[str, Tuple[int, int, int, int]] = {
-    "clock": (80, 80, 180, 260),
-    "painting": (320, 80, 180, 180),
-    "bookshelf": (560, 80, 180, 300),
-    "safe": (320, 320, 180, 180),
-    "cabinet": (80, 400, 180, 180),
-    "exit_door": (760, 380, 120, 220),
+    "clock": (174, 77, 81, 213),
+    "cabinet": (139, 297, 152, 123),
+    "painting": (410, 102, 125, 156),
+    "safe": (425, 296, 116, 122),
+    "bookshelf": (619, 116, 184, 356),
+    "exit_door": (871, 173, 140, 339),
 }
 
-FILL_COLOR = (60, 50, 42)
-TEXT_COLOR = (230, 225, 210)
-
-# Border colors by status - lets you read object state at a glance.
-LOCKED_BORDER_COLOR = (110, 105, 100)     # grey - not reachable yet
-AVAILABLE_BORDER_COLOR = (220, 190, 90)   # gold - something to do now
-COMPLETE_BORDER_COLOR = (110, 200, 130)   # green - fully finished
+HOTSPOT_DEBUG_COLOR = (255, 60, 60)
 
 
 def get_next_action_id_for_object(
@@ -67,11 +62,7 @@ def get_next_action_id_for_object(
 
 
 def is_object_locked(object_name: str, state: GameState) -> bool:
-    """True if this object hasn't become reachable yet at all - i.e.
-    its prerequisites (from a DIFFERENT object/branch) haven't been
-    met. Only Safe, Cabinet, and Exit Door can ever be locked, since
-    Clock/Painting/Bookshelf's first action has no precondition.
-    """
+    """True if this object hasn't become reachable yet at all."""
     if object_name == "safe":
         return "safe" not in state.unlocked_objects
     if object_name == "cabinet":
@@ -83,37 +74,29 @@ def is_object_locked(object_name: str, state: GameState) -> bool:
 
 def get_object_status(
     object_name: str, state: GameState, registry
-) -> Tuple[str, Tuple[int, int, int]]:
-    """Return (status_text, border_color) for this object right now."""
+) -> str:
+    """Return a short status string for this object right now:
+    the next action id, "(locked)", or "(complete)".
+    """
     next_action_id = get_next_action_id_for_object(object_name, state, registry)
     if next_action_id is not None:
-        return next_action_id, AVAILABLE_BORDER_COLOR
+        return next_action_id
     if is_object_locked(object_name, state):
-        return "(locked)", LOCKED_BORDER_COLOR
-    return "(complete)", COMPLETE_BORDER_COLOR
+        return "(locked)"
+    return "(complete)"
 
 
 def get_object_at_position(pos: Tuple[int, int]) -> Optional[str]:
-    """Return the object name whose rect contains `pos`, or None."""
+    """Return the object name whose hotspot rect contains `pos`, or None."""
     for object_name, rect_values in OBJECT_RECTS.items():
         if pygame.Rect(*rect_values).collidepoint(pos):
             return object_name
     return None
 
 
-def draw_room(screen: pygame.Surface, font: pygame.font.Font, state: GameState, registry) -> None:
-    """Draw every object, labeled with its name and its current status,
-    with a border color reflecting locked/available/complete.
+def draw_hotspot_debug_outlines(screen: pygame.Surface) -> None:
+    """Draw thin outlines around every hotspot - for calibration only.
+    Toggle this on/off with a debug key; never shown in normal play.
     """
-    for object_name, rect_values in OBJECT_RECTS.items():
-        rect = pygame.Rect(*rect_values)
-        status_text, border_color = get_object_status(object_name, state, registry)
-
-        pygame.draw.rect(screen, FILL_COLOR, rect)
-        pygame.draw.rect(screen, border_color, rect, width=3)
-
-        label_surface = font.render(OBJECT_LABELS[object_name], True, TEXT_COLOR)
-        status_surface = font.render(status_text, True, border_color)
-
-        screen.blit(label_surface, (rect.x + 8, rect.y + 8))
-        screen.blit(status_surface, (rect.x + 8, rect.y + rect.height - 24))
+    for rect_values in OBJECT_RECTS.values():
+        pygame.draw.rect(screen, HOTSPOT_DEBUG_COLOR, pygame.Rect(*rect_values), width=1)

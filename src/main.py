@@ -3,18 +3,28 @@ main.py
 
 Entry point for the AI Escape Room Puzzle Solver.
 
-This step (14) only proves the basic Pygame skeleton works: an empty
-window, a game loop, and a clean way to quit. Actual room content
-(the study, objects, puzzles) is drawn in later steps, on top of this
-exact same loop structure.
+Step 15: draws the real study room and connects mouse clicks to real
+GameEngine actions. Clicking an object attempts its current "next"
+action (per ui/room_view.py) through the SAME engine AI Solver Mode
+will use later.
 """
+
+import sys
+import os
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__)))
 
 import pygame
 
+from game.puzzles import build_registry, is_goal
+from game.engine import GameEngine
+from ui.room_view import draw_room, get_object_at_position, get_next_action_id_for_object
+
 WINDOW_WIDTH = 960
 WINDOW_HEIGHT = 640
-BACKGROUND_COLOR = (25, 20, 30)  # a dark, muted "study at night" tone
+BACKGROUND_COLOR = (25, 20, 30)
 FRAMES_PER_SECOND = 60
+MESSAGE_COLOR = (255, 220, 150)
 
 
 def main() -> None:
@@ -22,23 +32,46 @@ def main() -> None:
 
     screen = pygame.display.set_mode((WINDOW_WIDTH, WINDOW_HEIGHT))
     pygame.display.set_caption("AI Escape Room Puzzle Solver")
+    font = pygame.font.SysFont(None, 22)
+    message_font = pygame.font.SysFont(None, 28)
+
+    registry = build_registry()
+    engine = GameEngine(registry)
 
     clock = pygame.time.Clock()
     running = True
+    message = "Click an object to interact with it."
 
     while running:
-        # 1. Handle input/events
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 running = False
 
-        # 2. Update game state (nothing to update yet - Step 15+)
+            elif event.type == pygame.MOUSEBUTTONDOWN:
+                object_name = get_object_at_position(event.pos)
+                if object_name is not None:
+                    action_id = get_next_action_id_for_object(
+                        object_name, engine.current_state, registry
+                    )
+                    if action_id is None:
+                        message = f"Nothing more to do with the {object_name} right now."
+                    else:
+                        log = engine.attempt_action(action_id)
+                        if log.is_valid:
+                            message = f"Did: {action_id} (cost {log.cost})"
+                        else:
+                            message = f"Can't do that yet: {action_id}"
 
-        # 3. Draw the current frame
+        if is_goal(engine.current_state):
+            message = f"You escaped! Total cost: {engine.session.total_cost()}"
+
         screen.fill(BACKGROUND_COLOR)
-        pygame.display.flip()
+        draw_room(screen, font, engine.current_state, registry)
 
-        # Cap the loop at FRAMES_PER_SECOND iterations per second.
+        message_surface = message_font.render(message, True, MESSAGE_COLOR)
+        screen.blit(message_surface, (20, WINDOW_HEIGHT - 40))
+
+        pygame.display.flip()
         clock.tick(FRAMES_PER_SECOND)
 
     pygame.quit()

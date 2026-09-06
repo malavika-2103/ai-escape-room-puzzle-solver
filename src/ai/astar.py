@@ -108,11 +108,12 @@ class AStarSearch:
             current = previous
         actions.reverse()
         return actions, self.g_score[goal_state]
-
     def get_stats(self) -> dict:
         return {
             "nodes_generated": self.nodes_generated,
             "nodes_expanded": self.nodes_expanded,
             "max_frontier_size": self.max_frontier_size,
             "search_time_ms": self.search_time_ms,
+            "open_set_size": len(self.open_heap),
+            "closed_set_size": len(self.closed_set),
         }

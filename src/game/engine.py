@@ -28,6 +28,7 @@ class GameEngine:
         start_state: GameState = INITIAL_STATE,
     ) -> None:
         self.registry = registry
+        self.start_state = start_state
         self.session = PlayerSession(start_state)
 
     @property
@@ -68,4 +69,5 @@ class GameEngine:
         from a specific state without disturbing the player's own
         session elsewhere.
         """
+        self.start_state = start_state
         self.session = PlayerSession(start_state)

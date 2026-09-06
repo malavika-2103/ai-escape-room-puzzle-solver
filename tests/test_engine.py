@@ -116,3 +116,28 @@ def test_engine_available_actions_match_ai_successors():
     # option (the engine's set may be a superset if non-searchable
     # actions exist, but none currently do, so they should match exactly).
     assert ai_ids == engine_ids
+
+def test_engine_tracks_its_own_start_state():
+    """PRD 20.1: comparison must use the SAME state the session began
+    at, so the engine needs to remember it, not just the current state.
+    """
+    registry = build_registry()
+    engine = GameEngine(registry)
+    assert engine.start_state == INITIAL_STATE
+
+    engine.attempt_action("inspect_clock")
+    assert engine.start_state == INITIAL_STATE  # unchanged by playing
+    assert engine.current_state != INITIAL_STATE  # but current_state moved on
+
+    from game.state import GameState
+    custom_state = GameState(
+        location="study",
+        inventory=frozenset(),
+        discovered_clues=frozenset({"clock_time"}),
+        solved_puzzles=frozenset(),
+        unlocked_objects=frozenset(),
+        known_facts=frozenset({("clock_time", "3:45")}),
+    )
+    engine.reset(custom_state)
+    assert engine.start_state == custom_state
+    assert engine.current_state == custom_state

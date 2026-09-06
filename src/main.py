@@ -3,10 +3,10 @@ main.py
 
 Entry point for the AI Escape Room Puzzle Solver.
 
-Step B: room is now the actual pixel-art background image, with
-invisible interactive hotspots (toggle outlines with H for
-calibration). AI Solver Mode (S), Debug/Professor Mode (D), and
-Analysis screen (A) all continue to work exactly as before.
+Step C: replaces the plain bottom-line text feedback with a small
+contextual panel that appears near the clicked object and
+auto-dismisses after a few seconds (PRD Section 27's spirit of
+"clear interactive affordances" without covering the artwork).
 """
 
 import sys
@@ -19,6 +19,8 @@ import pygame
 from game.puzzles import build_registry, is_goal
 from game.engine import GameEngine
 from ui.room_view import (
+    OBJECT_RECTS,
+    OBJECT_LABELS,
     get_object_at_position,
     get_next_action_id_for_object,
     get_object_status,
@@ -26,6 +28,7 @@ from ui.room_view import (
 )
 from ui.debug_view import draw_debug_panel
 from ui.analysis_view import draw_analysis_panel
+from ui.interaction_panel import draw_interaction_panel, PANEL_DISPLAY_DURATION_MS
 from ai.solver import get_solver_path, run_search_and_report
 from analysis.comparison import compare_player_to_ai
 
@@ -42,6 +45,11 @@ DEBUG_PANEL_RECT = pygame.Rect(WINDOW_WIDTH - 420, 20, 400, 560)
 ANALYSIS_PANEL_RECT = pygame.Rect(WINDOW_WIDTH - 420, 20, 400, 320)
 
 
+def rect_center(rect_values):
+    rect = pygame.Rect(*rect_values)
+    return rect.center
+
+
 def main() -> None:
     pygame.init()
 
@@ -52,19 +60,19 @@ def main() -> None:
     background_image = pygame.transform.scale(background_image, (WINDOW_WIDTH, WINDOW_HEIGHT))
 
     font = pygame.font.SysFont(None, 22)
-    message_font = pygame.font.SysFont(None, 28)
     hint_font = pygame.font.SysFont(None, 20)
     debug_font = pygame.font.SysFont("consolas", 16)
     debug_header_font = pygame.font.SysFont("consolas", 18, bold=True)
     analysis_font = pygame.font.SysFont("consolas", 17)
     analysis_header_font = pygame.font.SysFont("consolas", 19, bold=True)
+    panel_title_font = pygame.font.SysFont("georgia", 18, bold=True)
+    panel_message_font = pygame.font.SysFont("georgia", 15)
 
     registry = build_registry()
     engine = GameEngine(registry)
 
     clock = pygame.time.Clock()
     running = True
-    message = "Click an object. S=Solver, D=Debug, A=Analysis, H=Hotspots."
 
     solver_active = False
     solver_path = []
@@ -79,6 +87,11 @@ def main() -> None:
 
     show_hotspots = False
 
+    # Interaction panel state: which object, what message, when to hide it.
+    panel_object = None
+    panel_message = ""
+    panel_expires_at = 0
+
     def refresh_debug_report():
         nonlocal last_search_report
         last_search_report = run_search_and_report(engine.current_state, registry)
@@ -88,6 +101,12 @@ def main() -> None:
         last_comparison_report = compare_player_to_ai(
             engine.session, engine.start_state, registry
         )
+
+    def show_panel(object_name, message):
+        nonlocal panel_object, panel_message, panel_expires_at
+        panel_object = object_name
+        panel_message = message
+        panel_expires_at = pygame.time.get_ticks() + PANEL_DISPLAY_DURATION_MS
 
     refresh_debug_report()
 
@@ -100,19 +119,17 @@ def main() -> None:
                 if event.key == pygame.K_s:
                     if solver_active:
                         solver_active = False
-                        message = "AI Solver Mode stopped."
                     else:
                         path = get_solver_path(engine.current_state, registry)
                         if path is None:
-                            message = "This state is unsolvable (unexpected!)."
+                            show_panel(None, "This state is unsolvable (unexpected!).")
                         elif len(path) == 0:
-                            message = "Already at the goal - nothing to solve."
+                            show_panel(None, "Already at the goal - nothing to solve.")
                         else:
                             solver_active = True
                             solver_path = path
                             solver_index = 0
                             last_solver_step_time = pygame.time.get_ticks()
-                            message = f"AI Solver Mode: computed {len(path)}-action solution. Running..."
 
                 elif event.key == pygame.K_d:
                     debug_active = not debug_active
@@ -135,18 +152,19 @@ def main() -> None:
                     action_id = get_next_action_id_for_object(
                         object_name, engine.current_state, registry
                     )
+                    label = OBJECT_LABELS[object_name]
                     if action_id is None:
-                        message = f"Nothing more to do with the {object_name} right now."
+                        show_panel(object_name, f"Nothing more to do here.")
                     else:
                         log = engine.attempt_action(action_id)
                         if log.is_valid:
-                            message = f"Did: {action_id} (cost {log.cost})"
+                            show_panel(object_name, f"{action_id} (cost {log.cost})")
                             if debug_active:
                                 refresh_debug_report()
                             if analysis_active:
                                 refresh_analysis_report()
                         else:
-                            message = f"Can't do that yet: {action_id}"
+                            show_panel(object_name, f"Can't do that yet.")
 
         if solver_active:
             now = pygame.time.get_ticks()
@@ -156,9 +174,10 @@ def main() -> None:
                     log = engine.attempt_action(action.id)
                     solver_index += 1
                     last_solver_step_time = now
-                    message = (
-                        f"AI Solver Mode: step {solver_index}/{len(solver_path)} "
-                        f"- {action.id} (cost {log.cost})"
+                    show_panel(
+                        None,
+                        f"AI: step {solver_index}/{len(solver_path)} - "
+                        f"{action.id} (cost {log.cost})",
                     )
                     if debug_active:
                         refresh_debug_report()
@@ -166,22 +185,33 @@ def main() -> None:
                         refresh_analysis_report()
                 else:
                     solver_active = False
-                    message = "AI Solver Mode finished."
+                    show_panel(None, "AI Solver Mode finished.")
 
         if is_goal(engine.current_state):
             solver_active = False
-            message = f"You escaped! Total cost: {engine.session.total_cost()}"
+            show_panel(None, f"You escaped! Total cost: {engine.session.total_cost()}")
 
         screen.blit(background_image, (0, 0))
         if show_hotspots:
             draw_hotspot_debug_outlines(screen)
-            mouse_x, mouse_y = pygame.mouse.get_pos()
-            coord_text = f"mouse: ({mouse_x}, {mouse_y})"
-            coord_surface = hint_font.render(coord_text, True, (255, 255, 0))
-            screen.blit(coord_surface, (mouse_x + 12, mouse_y + 12))
 
-        color = SOLVER_MESSAGE_COLOR if solver_active else MESSAGE_COLOR
-        screen.blit(message_font.render(message, True, color), (20, WINDOW_HEIGHT - 60))
+        now = pygame.time.get_ticks()
+        if now < panel_expires_at:
+            if panel_object is not None:
+                anchor = rect_center(OBJECT_RECTS[panel_object])
+                title = OBJECT_LABELS[panel_object]
+            else:
+                anchor = (WINDOW_WIDTH // 2, WINDOW_HEIGHT // 2)
+                title = "AI Escape Room"
+            draw_interaction_panel(
+                screen, panel_title_font, panel_message_font,
+                title, panel_message, anchor,
+            )
+
+        solver_color = SOLVER_MESSAGE_COLOR if solver_active else MESSAGE_COLOR
+        solver_hint = "AI Solver Mode running..." if solver_active else ""
+        if solver_hint:
+            screen.blit(font.render(solver_hint, True, solver_color), (20, WINDOW_HEIGHT - 60))
         screen.blit(
             hint_font.render("S=Solver  D=Debug  A=Analysis  H=Hotspots", True, (140, 130, 120)),
             (20, WINDOW_HEIGHT - 30),

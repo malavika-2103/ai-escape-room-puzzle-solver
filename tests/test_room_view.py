@@ -42,13 +42,13 @@ def test_safe_becomes_unlocked_once_revealed():
 
 def test_get_object_status_shows_locked_label_at_initial_state():
     registry = build_registry()
-    status_text, _color = get_object_status("safe", INITIAL_STATE, registry)
+    status_text = get_object_status("safe", INITIAL_STATE, registry)
     assert status_text == "(locked)"
 
 
 def test_get_object_status_shows_action_id_when_available():
     registry = build_registry()
-    status_text, _color = get_object_status("clock", INITIAL_STATE, registry)
+    status_text = get_object_status("clock", INITIAL_STATE, registry)
     assert status_text == "inspect_clock"
 
 
@@ -59,5 +59,5 @@ def test_get_object_status_shows_complete_after_full_sequence():
     action2 = registry.get_action_by_id("remove_painting")
     state = action2.effects(state)
 
-    status_text, _color = get_object_status("painting", state, registry)
+    status_text = get_object_status("painting", state, registry)
     assert status_text == "(complete)"

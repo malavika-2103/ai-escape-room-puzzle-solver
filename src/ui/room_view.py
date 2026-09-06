@@ -34,17 +34,14 @@ OBJECT_LABELS: Dict[str, str] = {
     "exit_door": "Exit Door",
 }
 
-# Hotspot rectangles, calibrated to the 1024x640 scaled background image
-# (read directly off the original 1586x992 artwork's coordinates).
 OBJECT_RECTS: Dict[str, Tuple[int, int, int, int]] = {
-    "clock": (174, 77, 81, 213),
-    "cabinet": (139, 297, 152, 123),
+    "clock": (195, 96, 84, 271),
+    "cabinet": (161, 373, 166, 108),
     "painting": (410, 102, 125, 156),
     "safe": (425, 296, 116, 122),
     "bookshelf": (619, 116, 184, 356),
     "exit_door": (871, 173, 140, 339),
 }
-
 HOTSPOT_DEBUG_COLOR = (255, 60, 60)
 
 

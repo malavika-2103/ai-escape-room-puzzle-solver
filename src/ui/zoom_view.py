@@ -31,6 +31,10 @@ ASSETS_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "assets", "back
 OBJECT_IMAGE_FILENAMES: Dict[str, str] = {
     "clock": "zoom_clock.png",
     "safe": "zoom_safe.png",
+    "cabinet": "zoom_cabinet.png",
+    "painting": "zoom_painting.png",
+    "bookshelf": "zoom_bookshelf.png",
+    "exit_door": "zoom_exit_door.png",
 }
 
 _image_cache: Dict[str, Optional[pygame.Surface]] = {}

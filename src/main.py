@@ -47,7 +47,8 @@ DEBUG_PANEL_RECT = pygame.Rect(WINDOW_WIDTH - 420, 20, 400, 560)
 ANALYSIS_PANEL_RECT = pygame.Rect(WINDOW_WIDTH - 420, 20, 400, 320)
 
 # Objects that open an enlarged "zoom" view instead of resolving instantly.
-ZOOMABLE_OBJECTS = {"clock", "safe"}
+# All six objects now open an enlarged "zoom" view with dedicated art.
+ZOOMABLE_OBJECTS = {"clock", "safe", "cabinet", "painting", "bookshelf", "exit_door"}
 
 
 def rect_center(rect_values):

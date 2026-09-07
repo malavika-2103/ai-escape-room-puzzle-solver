@@ -3,10 +3,12 @@ main.py
 
 Entry point for the AI Escape Room Puzzle Solver.
 
-Step C: replaces the plain bottom-line text feedback with a small
-contextual panel that appears near the clicked object and
-auto-dismisses after a few seconds (PRD Section 27's spirit of
-"clear interactive affordances" without covering the artwork).
+Step D: clicking the Clock or Safe opens an enlarged zoomed-in view
+with a clear action button and a Back button, instead of resolving
+instantly. All other objects keep the simple click-and-panel
+interaction from Step C. Zooming never bypasses GameEngine - the
+action button calls the exact same engine.attempt_action used
+everywhere else.
 """
 
 import sys
@@ -23,12 +25,12 @@ from ui.room_view import (
     OBJECT_LABELS,
     get_object_at_position,
     get_next_action_id_for_object,
-    get_object_status,
     draw_hotspot_debug_outlines,
 )
 from ui.debug_view import draw_debug_panel
 from ui.analysis_view import draw_analysis_panel
 from ui.interaction_panel import draw_interaction_panel, PANEL_DISPLAY_DURATION_MS
+from ui.zoom_view import draw_zoom_view, ACTION_BUTTON_RECT, BACK_BUTTON_RECT
 from ai.solver import get_solver_path, run_search_and_report
 from analysis.comparison import compare_player_to_ai
 
@@ -44,10 +46,12 @@ SOLVER_STEP_INTERVAL_MS = 700
 DEBUG_PANEL_RECT = pygame.Rect(WINDOW_WIDTH - 420, 20, 400, 560)
 ANALYSIS_PANEL_RECT = pygame.Rect(WINDOW_WIDTH - 420, 20, 400, 320)
 
+# Objects that open an enlarged "zoom" view instead of resolving instantly.
+ZOOMABLE_OBJECTS = {"clock", "safe"}
+
 
 def rect_center(rect_values):
-    rect = pygame.Rect(*rect_values)
-    return rect.center
+    return pygame.Rect(*rect_values).center
 
 
 def main() -> None:
@@ -67,6 +71,8 @@ def main() -> None:
     analysis_header_font = pygame.font.SysFont("consolas", 19, bold=True)
     panel_title_font = pygame.font.SysFont("georgia", 18, bold=True)
     panel_message_font = pygame.font.SysFont("georgia", 15)
+    zoom_title_font = pygame.font.SysFont("georgia", 22, bold=True)
+    zoom_button_font = pygame.font.SysFont("georgia", 18, bold=True)
 
     registry = build_registry()
     engine = GameEngine(registry)
@@ -87,10 +93,11 @@ def main() -> None:
 
     show_hotspots = False
 
-    # Interaction panel state: which object, what message, when to hide it.
     panel_object = None
     panel_message = ""
     panel_expires_at = 0
+
+    active_zoom_object = None  # None = normal room view
 
     def refresh_debug_report():
         nonlocal last_search_report
@@ -108,6 +115,21 @@ def main() -> None:
         panel_message = message
         panel_expires_at = pygame.time.get_ticks() + PANEL_DISPLAY_DURATION_MS
 
+    def perform_object_action(object_name):
+        action_id = get_next_action_id_for_object(object_name, engine.current_state, registry)
+        if action_id is None:
+            show_panel(object_name, "Nothing more to do here.")
+            return
+        log = engine.attempt_action(action_id)
+        if log.is_valid:
+            show_panel(object_name, f"{action_id} (cost {log.cost})")
+            if debug_active:
+                refresh_debug_report()
+            if analysis_active:
+                refresh_analysis_report()
+        else:
+            show_panel(object_name, "Can't do that yet.")
+
     refresh_debug_report()
 
     while running:
@@ -120,6 +142,7 @@ def main() -> None:
                     if solver_active:
                         solver_active = False
                     else:
+                        active_zoom_object = None
                         path = get_solver_path(engine.current_state, registry)
                         if path is None:
                             show_panel(None, "This state is unsolvable (unexpected!).")
@@ -146,27 +169,25 @@ def main() -> None:
                 elif event.key == pygame.K_h:
                     show_hotspots = not show_hotspots
 
+                elif event.key == pygame.K_ESCAPE and active_zoom_object is not None:
+                    active_zoom_object = None
+
             elif event.type == pygame.MOUSEBUTTONDOWN and not solver_active:
-                object_name = get_object_at_position(event.pos)
-                if object_name is not None:
-                    action_id = get_next_action_id_for_object(
-                        object_name, engine.current_state, registry
-                    )
-                    label = OBJECT_LABELS[object_name]
-                    if action_id is None:
-                        show_panel(object_name, f"Nothing more to do here.")
-                    else:
-                        log = engine.attempt_action(action_id)
-                        if log.is_valid:
-                            show_panel(object_name, f"{action_id} (cost {log.cost})")
-                            if debug_active:
-                                refresh_debug_report()
-                            if analysis_active:
-                                refresh_analysis_report()
+                if active_zoom_object is not None:
+                    if ACTION_BUTTON_RECT.collidepoint(event.pos):
+                        perform_object_action(active_zoom_object)
+                    elif BACK_BUTTON_RECT.collidepoint(event.pos):
+                        active_zoom_object = None
+                else:
+                    object_name = get_object_at_position(event.pos)
+                    if object_name is not None:
+                        if object_name in ZOOMABLE_OBJECTS:
+                            active_zoom_object = object_name
                         else:
-                            show_panel(object_name, f"Can't do that yet.")
+                            perform_object_action(object_name)
 
         if solver_active:
+            active_zoom_object = None
             now = pygame.time.get_ticks()
             if now - last_solver_step_time >= SOLVER_STEP_INTERVAL_MS:
                 if solver_index < len(solver_path):
@@ -189,11 +210,24 @@ def main() -> None:
 
         if is_goal(engine.current_state):
             solver_active = False
+            active_zoom_object = None
             show_panel(None, f"You escaped! Total cost: {engine.session.total_cost()}")
 
         screen.blit(background_image, (0, 0))
-        if show_hotspots:
+        if show_hotspots and active_zoom_object is None:
             draw_hotspot_debug_outlines(screen)
+
+        if active_zoom_object is not None:
+            action_id = get_next_action_id_for_object(
+                active_zoom_object, engine.current_state, registry
+            )
+            button_text = action_id if action_id else "Nothing more to do"
+            draw_zoom_view(
+                screen, background_image, zoom_title_font, zoom_button_font,
+                OBJECT_LABELS[active_zoom_object],
+                OBJECT_RECTS[active_zoom_object],
+                button_text, action_id is not None,
+            )
 
         now = pygame.time.get_ticks()
         if now < panel_expires_at:
@@ -208,12 +242,15 @@ def main() -> None:
                 title, panel_message, anchor,
             )
 
-        solver_color = SOLVER_MESSAGE_COLOR if solver_active else MESSAGE_COLOR
-        solver_hint = "AI Solver Mode running..." if solver_active else ""
-        if solver_hint:
-            screen.blit(font.render(solver_hint, True, solver_color), (20, WINDOW_HEIGHT - 60))
+        if solver_active:
+            screen.blit(
+                font.render("AI Solver Mode running...", True, SOLVER_MESSAGE_COLOR),
+                (20, WINDOW_HEIGHT - 60),
+            )
         screen.blit(
-            hint_font.render("S=Solver  D=Debug  A=Analysis  H=Hotspots", True, (140, 130, 120)),
+            hint_font.render(
+                "S=Solver  D=Debug  A=Analysis  H=Hotspots  Esc=Back", True, (140, 130, 120)
+            ),
             (20, WINDOW_HEIGHT - 30),
         )
 

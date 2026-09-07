@@ -224,6 +224,7 @@ def main() -> None:
             button_text = action_id if action_id else "Nothing more to do"
             draw_zoom_view(
                 screen, background_image, zoom_title_font, zoom_button_font,
+                active_zoom_object,
                 OBJECT_LABELS[active_zoom_object],
                 OBJECT_RECTS[active_zoom_object],
                 button_text, action_id is not None,
